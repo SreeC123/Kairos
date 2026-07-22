@@ -1,0 +1,32 @@
+{
+  "name": "kairos-watch",
+  "version": "0.1.0",
+  "description": "CI testing and schema validation for MCP servers — catch broken tool schemas and failing tool calls before they ship.",
+  "license": "MIT",
+  "bin": {
+    "kairos": "./bin/kairos.js"
+  },
+  "main": "src/index.js",
+  "files": [
+    "bin",
+    "src"
+  ],
+  "scripts": {
+    "demo": "node bin/kairos.js test --command node --args examples/example-server/server.js"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "ai-agents",
+    "testing",
+    "ci"
+  ],
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.29.0",
+    "commander": "^12.0.0",
+    "express": "^5.2.1"
+  },
+  "devDependencies": {
+    "zod": "^3.23.0"
+  }
+}

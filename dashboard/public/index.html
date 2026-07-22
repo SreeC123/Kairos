@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Kairos Dashboard</title>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<style>
+  :root {
+    --bg: #0b0d12;
+    --panel: #12151c;
+    --border: #232733;
+    --text: #e6e8ec;
+    --muted: #8b93a3;
+    --accent: #6ee7c2;
+    --fail: #ef6b6b;
+    --warn: #f2b84b;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    display: flex;
+    min-height: 100vh;
+  }
+  aside {
+    width: 260px;
+    background: var(--panel);
+    border-right: 1px solid var(--border);
+    padding: 20px 0;
+    flex-shrink: 0;
+  }
+  aside h1 {
+    font-size: 18px;
+    margin: 0 20px 4px;
+    letter-spacing: 0.02em;
+  }
+  aside .tag {
+    margin: 0 20px 20px;
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .project-item {
+    padding: 10px 20px;
+    cursor: pointer;
+    color: var(--muted);
+    font-size: 14px;
+    border-left: 3px solid transparent;
+  }
+  .project-item:hover { background: rgba(255,255,255,0.03); color: var(--text); }
+  .project-item.active { color: var(--text); border-left-color: var(--accent); background: rgba(110,231,194,0.06); }
+  .project-item .stat { font-size: 11px; color: var(--muted); }
+  main { flex: 1; padding: 32px 40px; overflow-y: auto; }
+  .empty { color: var(--muted); margin-top: 80px; text-align: center; }
+  .empty code { background: var(--panel); padding: 2px 6px; border-radius: 4px; }
+  h2 { margin-top: 0; font-size: 20px; }
+  .runs-table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+  .runs-table th, .runs-table td {
+    text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); font-size: 13px;
+  }
+  .runs-table th { color: var(--muted); font-weight: 500; text-transform: uppercase; font-size: 11px; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 12px; }
+  .pill.pass { background: rgba(110,231,194,0.15); color: var(--accent); }
+  .pill.fail { background: rgba(239,107,107,0.15); color: var(--fail); }
+  canvas { margin-top: 24px; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; }
+</style>
+</head>
+<body>
+  <aside>
+    <h1>Kairos</h1>
+    <div class="tag">MCP server monitoring</div>
+    <div id="project-list"></div>
+  </aside>
+  <main id="main">
+    <div class="empty">
+      Send your first run with:<br /><br />
+      <code>kairos test --command node --args server.js --project my-app --upload</code>
+    </div>
+  </main>
+
+<script>
+let currentProject = null;
+
+async function loadProjects() {
+  const res = await fetch('/api/projects');
+  const projects = await res.json();
+  const list = document.getElementById('project-list');
+  list.innerHTML = '';
+  projects.forEach(p => {
+    const el = document.createElement('div');
+    el.className = 'project-item' + (p.project === currentProject ? ' active' : '');
+    el.innerHTML = `${p.project}<div class="stat">${p.passed}/${p.total} passing &middot; ${new Date(p.lastRun).toLocaleString()}</div>`;
+    el.onclick = () => { currentProject = p.project; loadProjects(); loadRuns(p.project); };
+    list.appendChild(el);
+  });
+  if (!currentProject && projects.length) {
+    currentProject = projects[0].project;
+    loadRuns(currentProject);
+  }
+}
+
+async function loadRuns(project) {
+  const res = await fetch('/api/runs?project=' + encodeURIComponent(project));
+  const runs = await res.json();
+  const main = document.getElementById('main');
+  if (!runs.length) { main.innerHTML = '<div class="empty">No runs yet for this project.</div>'; return; }
+
+  let rows = runs.map(r => {
+    const passed = r.results.filter(x => x.passed).length;
+    const total = r.results.length;
+    const avgLatency = total ? Math.round(r.results.reduce((s, x) => s + x.latencyMs, 0) / total) : 0;
+    const pillClass = passed === total ? 'pass' : 'fail';
+    return `<tr>
+      <td>${new Date(r.timestamp).toLocaleString()}</td>
+      <td><span class="pill ${pillClass}">${passed}/${total} passed</span></td>
+      <td>${avgLatency}ms</td>
+      <td>${r.toolCount}</td>
+    </tr>`;
+  }).join('');
+
+  main.innerHTML = `
+    <h2>${project}</h2>
+    <table class="runs-table">
+      <thead><tr><th>Run</th><th>Result</th><th>Avg latency</th><th>Tools</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table>
+    <canvas id="chart" width="760" height="160"></canvas>
+  `;
+  drawLatencyChart(runs.slice(0, 30).reverse());
+}
+
+function drawLatencyChart(runs) {
+  const canvas = document.getElementById('chart');
+  const ctx = canvas.getContext('2d');
+  const w = canvas.width, h = canvas.height, pad = 24;
+  ctx.clearRect(0, 0, w, h);
+
+  const points = runs.map(r => {
+    const total = r.results.length || 1;
+    return Math.round(r.results.reduce((s, x) => s + x.latencyMs, 0) / total);
+  });
+  if (points.length < 2) return;
+
+  const max = Math.max(...points, 1);
+  const stepX = (w - pad * 2) / (points.length - 1);
+
+  ctx.strokeStyle = '#6ee7c2';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  points.forEach((p, i) => {
+    const x = pad + i * stepX;
+    const y = h - pad - (p / max) * (h - pad * 2);
+    i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+  });
+  ctx.stroke();
+
+  ctx.fillStyle = '#8b93a3';
+  ctx.font = '11px sans-serif';
+  ctx.fillText('avg tool latency (ms) over last runs', pad, 16);
+}
+
+loadProjects();
+setInterval(loadProjects, 5000);
+</script>
+</body>
+</html>

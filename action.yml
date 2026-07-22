@@ -1,0 +1,32 @@
+name: "Kairos MCP Test"
+description: "Run Kairos against your MCP server in CI — fails the check on broken schemas or failing tool calls."
+branding:
+  icon: "shield"
+  color: "green"
+
+inputs:
+  command:
+    description: "Command to launch the MCP server over stdio (e.g. node)"
+    required: false
+  args:
+    description: "Space-separated arguments to the command (e.g. server.js)"
+    required: false
+  url:
+    description: "URL of a remote MCP server (use instead of command/args)"
+    required: false
+  transport:
+    description: "Transport to use with --url: http | sse"
+    required: false
+    default: "http"
+
+runs:
+  using: "composite"
+  steps:
+    - shell: bash
+      run: |
+        npm install -g kairos-watch
+        if [ -n "${{ inputs.url }}" ]; then
+          kairos test --url "${{ inputs.url }}" --transport "${{ inputs.transport }}"
+        else
+          kairos test --command "${{ inputs.command }}" --args ${{ inputs.args }}
+        fi
