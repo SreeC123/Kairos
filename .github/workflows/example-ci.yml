@@ -1,0 +1,35 @@
+# Copy this into your own MCP server's repo as .github/workflows/kairos.yml
+# It fails the PR check if any tool call breaks or a schema is malformed.
+name: Kairos MCP Tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  # Option A — the packaged action (once published to the Marketplace)
+  kairos-action:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm install
+      - uses: ./ # or your-org/kairos@v1 once published
+        with:
+          command: node
+          args: server.js
+
+  # Option B — plain npx, works today with zero setup
+  kairos-npx:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm install
+      - name: Run Kairos against the MCP server
+        run: npx kairos-watch test --command node --args server.js
